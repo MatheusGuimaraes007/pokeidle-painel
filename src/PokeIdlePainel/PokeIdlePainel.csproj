@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PokeIdlePainel</RootNamespace>
+    <AssemblyName>PokeIdlePainel</AssemblyName>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.2.0</Version>
+    <ApplicationIcon>painel.ico</ApplicationIcon>
+    <Product>PokeIdle Painel</Product>
+  </PropertyGroup>
+
+  <!-- Usado por "dotnet publish": gera um único PokeIdlePainel.exe que não precisa do .NET instalado. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <!-- O ícone da janela e a tela de Hunt vão dentro do exe. -->
+  <ItemGroup>
+    <EmbeddedResource Include="painel.ico" LogicalName="PokeIdlePainel.painel.ico" />
+    <EmbeddedResource Include="web\*" LogicalName="web/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- O pacote do WebView2 referencia também a versão WPF, que este app (WinForms) não usa e que gera
+       conflito de versão do WindowsBase (aviso MSB3277). Tira só essa referência. -->
+  <Target Name="RemoveWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

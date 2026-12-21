@@ -1,7 +1,7 @@
 // Rodar: node --test "src/PokeIdlePainel/tests/*.test.*"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abatesMedidos, calcular, contaNova, receber } from '../web/dados.mjs';
+import { abatesMedidos, calcular, contaNova, receber, regiaoDaHunt } from '../web/dados.mjs';
 
 const especie = (pokeId, name, type1) => ({
   pokeId, name, type1, type2: null,
@@ -16,6 +16,8 @@ const especie = (pokeId, name, type1) => ({
 const jogo = {
   especies: new Map([[25, especie(25, 'Pikachu', 'ELECTRIC')], [7, especie(7, 'Squirtle', 'WATER')], [74, especie(74, 'Geodude', 'GROUND')]]),
   multLendario: () => 1,
+  areaNoMapa: new Map([['croconaw', 'kanto'], ['raichu', 'kanto'], ['riolu', 'orre'], ['brave_arcanine', 'outland'], ['trocada', 'orre']]),
+  semDex: (id) => id >= 5000,
   delta: { criarMescladorDeEstado: () => { let e = {}; return (p) => (e = { ...e, ...p }); } },
   tipo: { efetividade: (a, d1, d2, tabela) => tabela[a]?.[d1] ?? 1 },
   recarga: { cooldownGolpeComSpeed: (cd) => cd },
@@ -60,6 +62,22 @@ test('hunt com vantagem rende, hunt imune não rende, espécie desconhecida fica
   assert.deepEqual(Object.keys(por), ['lago', 'gruta']);
   assert.ok(por.lago.abates > 0);
   assert.equal(por.gruta.abates, 0);
+});
+
+test('região segue o mapa do jogo', () => {
+  const regiao = (slug, pokeId, nivel, extra) => regiaoDaHunt({ slug, nivel, especies: [{ pokeId, pontos: 10 }], ...extra }, jogo).nome;
+  assert.equal(regiao('raichu', 26, 80), 'Kanto');
+  assert.equal(regiao('croconaw', 159, 20), 'Johto', 'vale a geração do pokémon, não o nível');
+  assert.equal(regiao('riolu', 447, 1000), 'Sinnoh');
+  assert.equal(regiao('brave_arcanine', 2059, 300), 'Outland');
+  assert.equal(regiao('nova', 25, 700, { regiao: 'galar' }), 'Galar', 'o que o servidor declara vem primeiro');
+  assert.equal(regiao('sem_mapa', 25, 600), 'Hoenn', 'sem marcador, usa o nível em que a região abre, como o jogo');
+  assert.equal(regiao('trocada', 25, 1200), 'Sinnoh', 'espécie que não combina com a área do mapa cai no nível');
+});
+
+test('região conta a espécie com mais pontos', () => {
+  const h = { slug: 'raichu', nivel: 250, especies: [{ pokeId: 26, pontos: 4 }, { pokeId: 159, pontos: 12 }] };
+  assert.equal(regiaoDaHunt(h, jogo).id, 'johto');
 });
 
 test('XP usa o bônus que o servidor informa, separado para treinador e pokémon', () => {

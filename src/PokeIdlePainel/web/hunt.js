@@ -1,5 +1,5 @@
 // Tela de Hunt: recebe do painel as mensagens de cada conta e mostra o ranking. Não envia nada ao jogo.
-import { abatesMedidos, calcular, carregarJogo, contaNova, receber } from './dados.mjs';
+import { abatesMedidos, calcular, carregarJogo, contaNova, receber, TODAS_AS_REGIOES } from './dados.mjs';
 
 const $ = (id) => document.getElementById(id);
 const num = (n) => Math.round(n).toLocaleString('pt-BR');
@@ -70,16 +70,28 @@ function pintar() {
   const ordem = $('ordem').value;
   const nivel = Number(c.eu.level) || 0;
   const todas = [...ultimo.linhas].sort((x, y) => y[ordem] - x[ordem]);
-  const melhor = todas.find((l) => l.h.nivel <= nivel && l.risco < 1 && l.abates > 0);
+  const existentes = new Set(todas.map((l) => l.regiao.id));
+  preencher($('regiao'), [['', 'Todas'], ...TODAS_AS_REGIOES.filter((r) => existentes.has(r.id)).map((r) => [r.id, r.nome])],
+    $('regiao').value || localStorage.getItem('regiao'));
+  const regiao = $('regiao').value;
+  const daRegiao = todas.filter((l) => !regiao || l.regiao.id === regiao);
+  const melhor = daRegiao.find((l) => l.h.nivel <= nivel && l.risco < 1 && l.abates > 0);
   const atual = todas.find((l) => l.h.slug === c.eu.huntSlug);
   const busca = $('busca').value.trim().toLowerCase();
-  const visiveis = todas.filter((l) =>
+  const visiveis = daRegiao.filter((l) =>
     (!$('liberadas').checked || l.h.nivel <= nivel) &&
     (!$('seguras').checked || l.risco < 1) &&
     (!busca || [l.h.nome, ...l.selvagens.flatMap((s) => [s.nome, ...s.tipos.map(nomeTipo)])]
       .some((t) => t.toLowerCase().includes(busca))));
 
   $('linhas').replaceChildren(...visiveis.slice(0, 200).map((l, i) => linha(l, i, l === melhor, l === atual, l.h.nivel > nivel)));
+  if (!visiveis.length) {
+    const vazio = el('td', 'vazio', 'Nenhuma hunt com esses filtros.'
+      + ($('liberadas').checked ? ' Desmarque "Só as do meu nível" para ver também as que ainda não abriram.' : ''));
+    vazio.colSpan = 13;
+    $('linhas').append(el('tr'));
+    $('linhas').lastChild.append(vazio);
+  }
   pintarResumo(c, melhor, atual, ordem);
 }
 
@@ -103,7 +115,7 @@ function linha(l, i, melhor, atual, travada) {
   const quem = el('td');
   l.selvagens.forEach((s, k) => quem.append(k ? ', ' : '', s.nome, ...s.tipos.map((t) => el('span', 'tipo', nomeTipo(t)))));
   tr.append(
-    el('td', '', i + 1), nome, el('td', '', num(l.h.nivel)), quem,
+    el('td', '', i + 1), nome, el('td', '', l.regiao.nome), el('td', '', num(l.h.nivel)), quem,
     el('td', '', num(l.xpPk)), el('td', '', num(l.xpTr)), el('td', '', num(l.ouro)), el('td', '', num(l.abates)),
     el('td', '', Number.isFinite(l.msPorAbate) ? `${decimal(l.msPorAbate / 1000)} s` : 'não derrota'),
     el('td', l.risco >= 1 ? 'risco-alto' : l.risco >= 0.5 ? 'risco-medio' : '',
@@ -116,12 +128,12 @@ function linha(l, i, melhor, atual, travada) {
 
 function pintarResumo(c, melhor, atual, ordem) {
   const partes = [];
-  if (melhor) partes.push('Melhor agora: ', el('b', '', melhor.h.nome));
+  if (melhor) partes.push($('regiao').value ? 'Melhor nesta região: ' : 'Melhor agora: ', el('b', '', melhor.h.nome), ` (${melhor.regiao.nome})`);
   if (melhor && melhor === atual) partes.push(' — você já está nela');
   else if (melhor && atual?.[ordem] > 0) {
     const ganho = Math.round((melhor[ordem] / atual[ordem] - 1) * 100);
     partes.push(` — ${ganho >= 0 ? `rende ${num(ganho)}% a mais` : `rende ${num(-ganho)}% a menos, mas é mais segura`} que `,
-      el('b', '', atual.h.nome), ', onde você está');
+      el('b', '', atual.h.nome), ` (${atual.regiao.nome}), onde você está`);
   }
   const medido = abatesMedidos(c);
   if (atual && medido) partes.push(` · Medido agora: ${num(medido)} abates/h (estimado: ${num(atual.abates)})`);
@@ -130,12 +142,13 @@ function pintarResumo(c, melhor, atual, ordem) {
 
 // ---------- Início ----------
 
-const PREFS = ['conta', 'ordem', 'alvos', 'liberadas', 'seguras', 'pocao'];
+const PREFS = ['conta', 'regiao', 'ordem', 'alvos', 'liberadas', 'seguras', 'pocao'];
 for (const id of PREFS) {
   const campo = $(id);
   const propriedade = campo.type === 'checkbox' ? 'checked' : 'value';
   const salvo = localStorage.getItem(id);
-  if (salvo != null && id !== 'conta') campo[propriedade] = propriedade === 'checked' ? salvo === 'true' : salvo;
+  // As listas de conta e região só existem depois que o jogo responde; pintar() recupera a escolha.
+  if (salvo != null && id !== 'conta' && id !== 'regiao') campo[propriedade] = propriedade === 'checked' ? salvo === 'true' : salvo;
   campo.addEventListener('change', () => {
     localStorage.setItem(id, campo[propriedade]);
     if (id === 'conta') pokemonEscolhido = '';

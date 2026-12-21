@@ -45,7 +45,8 @@ O painel não automatiza nada no jogo. Use as automações do próprio pokeidle.
 
 ## Hunt
 
-Escolha a conta e o pokémon (por padrão, o que está em campo). Para cada hunt a tela estima XP/h do pokémon e do treinador, ouro/h,
+Escolha a conta, o pokémon (por padrão, o que está em campo) e, se quiser, a região (Kanto, Outland, Johto, Hoenn, Sinnoh…),
+que é a mesma aba do mapa do jogo. Para cada hunt a tela estima XP/h do pokémon e do treinador, ouro/h,
 abates/h, tempo por abate, quanto o golpe mais forte do selvagem tira da sua vida, mortes/h e o seu melhor golpe ali.
 Depois de 2 minutos na mesma hunt, mostra também os abates/h medidos de verdade, para comparar com a estimativa.
 

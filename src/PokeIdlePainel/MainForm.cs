@@ -272,7 +272,7 @@ public sealed class MainForm : Form
         {
             _config.Save();
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show($"Não consegui salvar a configuração:\n{ex.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }

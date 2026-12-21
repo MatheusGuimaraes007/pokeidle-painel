@@ -28,6 +28,7 @@ const MENSAGENS = [
       hunts: [
         hunt('lago', 'Lago <b>teste</b>', 20, 129, 'Magikarp'),
         hunt('caverna', 'Caverna', 20, 74, 'Geodude'),
+        hunt('croconaw', 'Croconaw', 20, 159, 'Croconaw'),
         hunt('longe', 'Longe', 9000, 129, 'Magikarp'),
       ],
       estado: {
@@ -83,12 +84,15 @@ test('monta o ranking com as regras atuais do jogo', async () => {
   const dom = await abrirTela(MENSAGENS);
   assert.match(dom, /<p id="aviso"><\/p>/, dom.match(/<p id="aviso">.*?<\/p>/s)?.[0]);
   const l = linhas(dom);
-  assert.equal(l.length, 2, 'a hunt acima do nível do treinador fica escondida');
+  assert.equal(l.length, 3, 'a hunt acima do nível do treinador fica escondida');
   assert.match(l[0].html, /Lago/);
   assert.match(l[0].classe, /melhor/);
   assert.match(l[0].html, /Água/);
   assert.ok(!l[0].html.includes('<b>teste</b>'), 'texto vindo do jogo não vira HTML');
-  assert.match(l[1].html, /Caverna.*você está aqui/s);
+  assert.match(l.find((x) => x.html.includes('Caverna')).html, /você está aqui/);
+  assert.match(l[0].html, /<td class="">Kanto<\/td>|<td>Kanto<\/td>/);
+  assert.match(l.find((x) => x.html.includes('Croconaw')).html, />Johto<\/td>/, 'região vem do mapa atual do jogo');
+  assert.match(dom, /<option value="johto">Johto<\/option>/);
   assert.match(dom, /Em campo: Pikachu Nv 55/);
   assert.match(dom, /Equipe: Charmander Nv 30/);
   assert.match(dom, /Conta 1 \(Teste\)/);

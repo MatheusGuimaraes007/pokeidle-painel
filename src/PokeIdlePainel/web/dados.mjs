@@ -7,12 +7,12 @@ const MS_MEDIDA_MINIMA = 2 * 60_000;
 
 /** Baixa os módulos e o catálogo de espécies do jogo. */
 export async function carregarJogo() {
-  const [analise, delta, tipo, recarga, tm, outland, ajustes, planilhas, herdar, especiais, megas, nota, mistico] =
+  const [analise, delta, tipo, recarga, tm, outland, ajustes, planilhas, herdar, especiais, megas, nota, mistico, variantes] =
     await Promise.all([
       '/hunt-analyser.mjs', '/shared/estado-delta.mjs', '/shared/tipo-efetividade.mjs', '/shared/cooldown-golpes.mjs',
       '/shared/tm-elemental.mjs', '/shared/outland.mjs', '/shared/ajustes-especie-espelho.mjs',
       '/shared/golpes-planilhas.mjs', '/shared/herdar-base-outland.mjs', '/shared/golpes-especiais.mjs',
-      '/shared/megas.mjs', '/shared/nota-pokemon.mjs', '/shared/mistico.mjs',
+      '/shared/megas.mjs', '/shared/nota-pokemon.mjs', '/shared/mistico.mjs', '/shared/formas.mjs',
     ].map((m) => import(m)));
 
   // Só o catálogo principal é obrigatório; o jogo também segue sem os complementos.
@@ -22,9 +22,9 @@ export async function carregarJogo() {
     if (obrigatorio) throw new Error(`não consegui baixar ${nome}.json`);
     return null;
   };
-  const [base, novos, outlandNovos, formas, correcoes] = await Promise.all([
+  const [base, novos, outlandNovos, formas, correcoes, mapa] = await Promise.all([
     json('creatures', true), json('creatures-novos'), json('creatures-outland-novos'), json('creatures-formas'),
-    json('creatures-audit-overrides'),
+    json('creatures-audit-overrides'), json('world/map-markers'),
   ]);
 
   // Mesma ordem de ajustes que o jogo aplica ao carregar o catálogo.
@@ -49,8 +49,45 @@ export async function carregarJogo() {
   return {
     analise, delta, tipo, recarga, tm,
     especies: new Map(lista.map((c) => [c.pokeId, c])),
+    areaNoMapa: new Map((mapa?.hunts ?? []).map((m) => [m.slug, m.area])),
+    semDex: (id) => megas.isMegaPokeId(id) || variantes.isFormaPokeId(id),
     multLendario: (id) => (mistico.ehLendarioOuMitico(id) ? nota.MULT_LENDARIO_STATS : 1),
   };
+}
+
+// As abas do mapa do jogo: parte do mapa, números da Pokédex e nível em que a região abre.
+const REGIOES = [
+  { id: 'kanto', nome: 'Kanto', area: 'kanto', dex: [1, 151], nivel: 1 },
+  { id: 'johto', nome: 'Johto', area: 'kanto', dex: [152, 251], nivel: 200 },
+  { id: 'hoenn', nome: 'Hoenn', area: 'orre', dex: [252, 386], nivel: 500 },
+  { id: 'sinnoh', nome: 'Sinnoh', area: 'orre', dex: [387, 493], nivel: 1000 },
+  { id: 'unova', nome: 'Unova', area: 'orre', dex: [494, 649], nivel: 5000 },
+  { id: 'kalos', nome: 'Kalos', area: 'orre', dex: [650, 721], nivel: 10_000 },
+  { id: 'alola', nome: 'Alola', area: 'orre', dex: [722, 809], nivel: 25_000 },
+  { id: 'galar', nome: 'Galar', area: 'orre', dex: [810, 905], nivel: 40_000 },
+  { id: 'paldea', nome: 'Paldea', area: 'orre', dex: [906, 1025], nivel: 75_000 },
+];
+const OUTLAND = { id: 'outland', nome: 'Outland' };
+
+/** Todas as regiões, na ordem do mapa do jogo. */
+export const TODAS_AS_REGIOES = [REGIOES[0], OUTLAND, ...REGIOES.slice(1)];
+
+/** Em que aba do mapa a hunt fica, com a mesma regra do jogo. */
+export function regiaoDaHunt(h, jogo) {
+  const declarada = TODAS_AS_REGIOES.find((r) => r.id === h.regiao);
+  if (declarada) return declarada;
+  const area = h.area ?? jogo.areaNoMapa.get(h.slug);
+  if (area === 'outland') return OUTLAND;
+
+  const pontos = new Map();
+  for (const { pokeId, pontos: n } of h.especies ?? []) {
+    const dex = pokeId <= 1025 || jogo.semDex(pokeId) ? pokeId : pokeId % 1000;
+    const r = REGIOES.find(({ dex: [de, ate] }) => dex >= de && dex <= ate);
+    if (r) pontos.set(r, (pontos.get(r) ?? 0) + (n ?? 1));
+  }
+  const geracao = [...pontos].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (geracao && geracao.area === area) return geracao;
+  return REGIOES.findLast((r) => h.nivel >= r.nivel) ?? REGIOES[0];
 }
 
 export const contaNova = (nome) => ({ nome, mesclar: null, regras: null, eu: null, abates: [], desde: 0 });
@@ -149,7 +186,7 @@ export function calcular(jogo, c, p, { alvos, pocao }, agora = Date.now()) {
     if (!r) return [];
     const media = jogo.analise.mediaPorKill(h, jogo.especies, bonusLoot);
     return [{
-      h, selvagens, ...r,
+      h, regiao: regiaoDaHunt(h, jogo), selvagens, ...r,
       abates: r.abatesH,
       xpPk: r.abatesH * media.xp * bonus.pk,
       xpTr: r.abatesH * media.xp * bonus.tr,

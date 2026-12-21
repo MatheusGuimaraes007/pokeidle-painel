@@ -15,8 +15,9 @@ main { padding: 10px 14px 30px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th { text-align: right; padding: 7px 8px; color: #a5a5b4; font-weight: 600; white-space: nowrap; border-bottom: 1px solid #3a3a45; }
 td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #2a2a32; white-space: nowrap; }
-th:nth-child(2), td:nth-child(2), th:nth-child(4), td:nth-child(4), th:last-child, td:last-child { text-align: left; }
-td:nth-child(4) { white-space: normal; }
+th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3), th:nth-child(5), td:nth-child(5), th:last-child, td:last-child { text-align: left; }
+td:nth-child(5) { white-space: normal; }
+#linhas td.vazio { text-align: center; padding: 24px; color: #a5a5b4; }
 tbody tr:hover { background: #22222a; }
 tr.melhor td { background: #1f3527; }
 tr.travada td { opacity: .55; }

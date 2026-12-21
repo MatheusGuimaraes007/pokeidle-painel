@@ -62,7 +62,7 @@ async function conectar() {
 // ---------- Servidor de mentira que manda mensagens no formato do jogo ----------
 
 const iguais = (v) => ({ hp: v, atk: v, def: v, spAtk: v, spDef: v, speed: v });
-const hunts = [['lago', 'Lago', 129, 'Magikarp'], ['caverna', 'Caverna', 74, 'Geodude']]
+const hunts = [['lago', 'Lago', 129, 'Magikarp'], ['caverna', 'Caverna', 74, 'Geodude'], ['croconaw', 'Croconaw', 159, 'Croconaw']]
   .map(([slug, nome, pokeId, especie]) => ({ slug, nome, nivel: 20, especies: [{ pokeId, nome: especie, pontos: 16 }] }));
 const MENSAGENS = [
   { t: 'sessao.renovada', token: 'SEGREDO-DE-TESTE' },
@@ -172,13 +172,23 @@ test('abas, Hunt e login depois de reabrir', { skip: !EXE && 'defina PAINEL_EXE'
       }
       assert.match(texto, /Em campo: Pikachu Nv 56/);
       const linhas = await p.hunt.js("[...document.querySelectorAll('#linhas tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))");
-      assert.equal(linhas.length, 2);
+      assert.equal(linhas.length, 3);
       assert.match(linhas[0], /Lago.*melhor.*você está aqui/);
       assert.ok(!(await p.hunt.js('document.documentElement.outerHTML + JSON.stringify(localStorage)')).includes('SEGREDO'));
       if (process.env.PAINEL_FOTO) {
         const { result } = await p.hunt.cmd('Page.captureScreenshot', { format: 'png' });
         await writeFile(process.env.PAINEL_FOTO, Buffer.from(result.data, 'base64'));
       }
+      const filtrar = (id) => p.hunt.js(`(() => {
+        const s = document.querySelector('#regiao');
+        s.value = '${id}';
+        s.dispatchEvent(new Event('change'));
+        return [...document.querySelectorAll('#linhas tr')].map((r) => r.innerText.replace(/\\s+/g, ' '));
+      })()`);
+      const johto = await filtrar('johto');
+      assert.equal(johto.length, 1);
+      assert.match(johto[0], /Croconaw.*Johto/);
+      assert.equal((await filtrar('')).length, 3);
       for (const c of p.contas.slice(1)) assert.equal(await c.js('window.__marca'), true, 'trocar de aba não recarrega');
     });
 

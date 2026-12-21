@@ -38,18 +38,6 @@ public static class OldData
         }
     }
 
-    /// <summary>Quem acabou de fechar o painel antigo não precisa ver aviso: o navegador leva uns segundos para soltar a pasta.</summary>
-    public static bool WaitUntilFree(string folder, TimeSpan limit)
-    {
-        var end = DateTime.UtcNow + limit;
-        while (InUse(folder))
-        {
-            if (DateTime.UtcNow >= end) return false;
-            Thread.Sleep(200);
-        }
-        return true;
-    }
-
     /// <summary>Copia sem mexer na pasta antiga. O painel.json vai por último: ele marca que a cópia terminou.</summary>
     public static void Copy(string from, string to)
     {

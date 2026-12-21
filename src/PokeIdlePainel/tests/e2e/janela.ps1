@@ -7,7 +7,7 @@ switch ($Acao) {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9377 --remote-allow-origins=*'
     $p = Start-Process -FilePath $Exe -PassThru
     # Fora da tela e sem pegar o foco, para não atrapalhar quem está usando o PC. A primeira janela pode ser o aviso de importação.
-    for ($i = 0; $i -lt 400; $i++) {
+    for ($i = 0; $i -lt 900; $i++) {
       Start-Sleep -Milliseconds 100; $p.Refresh()
       if ($p.MainWindowHandle -eq 0) { continue }
       [void][W.U]::SetWindowPos($p.MainWindowHandle, [IntPtr]1, -5000, 100, 1200, 800, 0x0010)

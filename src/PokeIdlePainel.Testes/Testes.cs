@@ -39,9 +39,8 @@ public sealed class OldDataTests : IDisposable
         using (new FileStream(trava, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) 
         {
             Assert.True(OldData.InUse(pasta));
-            Assert.False(OldData.WaitUntilFree(pasta, TimeSpan.FromMilliseconds(300)));
         }
-        Assert.True(OldData.WaitUntilFree(pasta, TimeSpan.Zero));
+        Assert.False(OldData.InUse(pasta));
     }
 
     [Fact]

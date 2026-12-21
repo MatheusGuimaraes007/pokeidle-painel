@@ -1,8 +1,36 @@
+<img src="docs/icone.png" width="96" alt="Ícone do PokeIdle Painel">
+
 # PokeIdle Painel
 
 Painel para Windows que abre até 4 contas do [pokeidle.io](https://pokeidle.io) numa janela só, cada uma com o login separado.
 
-Projeto independente, sem vínculo com o pokeidle.io, a Nintendo ou a The Pokémon Company.
+Projeto de fã, independente, sem vínculo com o pokeidle.io, a Nintendo ou a The Pokémon Company. Pokémon é marca dos seus donos.
+
+## Instalar
+
+Precisa do Windows 10 ou 11 de 64 bits. Não precisa instalar o .NET.
+
+1. Baixe o **[PokeIdlePainel.exe](https://github.com/MatheusGuimaraes007/pokeidle-painel/releases/latest/download/PokeIdlePainel.exe)**.
+2. Coloque o arquivo numa pasta sua, por exemplo `Documentos\PokeIdlePainel`. Não há instalador: é só esse arquivo.
+3. Para ter um atalho, clique com o botão direito no arquivo → **Mostrar mais opções** → **Enviar para** → **Área de trabalho**.
+
+O Windows pode mostrar "O Windows protegeu o computador", porque o programa não tem assinatura digital paga. Se você baixou por este link,
+clique em **Mais informações** → **Executar assim mesmo**. Se preferir não confiar no arquivo pronto, [compile você mesmo](#compilar).
+
+Se a janela abrir e as contas não carregarem, instale o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) da Microsoft (o Windows 11 já traz).
+
+## Iniciar
+
+1. Abra o `PokeIdlePainel.exe`.
+2. Entre na sua conta do jogo na primeira tela.
+3. Clique em **+ Conta** para cada conta a mais (até 4) e entre nela.
+4. Use as abas: **Ver todas**, **Tela 1 a 4** e **Hunt**.
+
+Nas próximas vezes é só abrir: os logins ficam salvos.
+
+**Atualizar:** feche o painel, baixe o arquivo novo e substitua o antigo. As contas continuam conectadas.
+
+**Desinstalar:** feche o painel e apague o arquivo e a pasta `C:\Users\<você>\PokeIdlePainel`.
 
 ## O que faz
 

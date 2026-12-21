@@ -22,6 +22,7 @@ public sealed class MainForm : Form
     {
         _config = config;
         Text = "PokeIdle Painel";
+        Icon = new Icon(typeof(MainForm), "painel.ico");
         BackColor = Color.FromArgb(16, 16, 20);
         MinimumSize = new Size(640, 420);
         StartPosition = FormStartPosition.CenterScreen;

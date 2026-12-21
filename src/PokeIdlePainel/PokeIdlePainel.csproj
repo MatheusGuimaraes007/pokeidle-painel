@@ -9,7 +9,8 @@
     <RootNamespace>PokeIdlePainel</RootNamespace>
     <AssemblyName>PokeIdlePainel</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
+    <ApplicationIcon>painel.ico</ApplicationIcon>
     <Product>PokeIdle Painel</Product>
   </PropertyGroup>
 
@@ -27,8 +28,9 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
   </ItemGroup>
 
-  <!-- A tela de Hunt vai dentro do exe. -->
+  <!-- O ícone da janela e a tela de Hunt vão dentro do exe. -->
   <ItemGroup>
+    <EmbeddedResource Include="painel.ico" LogicalName="PokeIdlePainel.painel.ico" />
     <EmbeddedResource Include="web\*" LogicalName="web/%(Filename)%(Extension)" />
   </ItemGroup>
 

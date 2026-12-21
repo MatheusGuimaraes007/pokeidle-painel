@@ -9,7 +9,7 @@
     <RootNamespace>PokeIdlePainel</RootNamespace>
     <AssemblyName>PokeIdlePainel</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <ApplicationIcon>painel.ico</ApplicationIcon>
     <Product>PokeIdle Painel</Product>
   </PropertyGroup>

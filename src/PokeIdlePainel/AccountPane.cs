@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -15,6 +18,11 @@ public sealed class AccountPane : UserControl
     readonly Button _muteButton;
     readonly ToolTip _tips = new();
     double _zoom;
+    string? _status;
+    string[] _warnings = [];
+    bool _echo;
+    bool _echoScriptLoaded;
+    DateTime _lastPurchase = DateTime.MinValue;
 
     /// <summary>Algo da conta mudou (nome, som) e a configuração deve ser salva.</summary>
     public event EventHandler? ConfigChanged;
@@ -22,11 +30,14 @@ public sealed class AccountPane : UserControl
     /// <summary>O usuário pediu para tirar esta conta do painel.</summary>
     public event EventHandler? RemoveRequested;
 
-    /// <summary>O jogo mandou uma mensagem que a tela de Hunt usa.</summary>
+    /// <summary>O jogo mandou uma mensagem que as abas Hunt e Automático usam.</summary>
     public event Action<string>? GameMessageReceived;
 
     /// <summary>A página da conta foi trocada ou recarregada.</summary>
     public event Action? PageLeft;
+
+    /// <summary>Com o Eco ligado: o que a pessoa clicou aqui (para repetir nas outras) ou o que não deu para repetir aqui.</summary>
+    public event Action<string>? EchoReceived;
 
     public AccountConfig Account => _account;
 
@@ -136,11 +147,19 @@ public sealed class AccountPane : UserControl
         core.Settings.IsStatusBarEnabled = false;
         core.NavigationStarting += (_, _) =>
         {
+            _echoScriptLoaded = false;
             UpdateTitle("carregando…");
             PageLeft?.Invoke();
         };
-        core.NavigationCompleted += (_, e) =>
+        core.NavigationCompleted += async (_, e) =>
+        {
             UpdateTitle(e.IsSuccess ? null : $"erro ao carregar ({e.WebErrorStatus}) — clique em ⟳");
+            await ApplyEchoAsync();
+        };
+        core.WebMessageReceived += (_, e) =>
+        {
+            if (_echo && IsGame(e.Source) && e.WebMessageAsJson.Length < 20_000) EchoReceived?.Invoke(e.WebMessageAsJson);
+        };
         _web.ZoomFactor = _zoom;
         await ListenToGameAsync(core);
         if (IsDisposed) return;
@@ -148,7 +167,7 @@ public sealed class AccountPane : UserControl
     }
 
     /// <summary>
-    /// Lê as mensagens que o jogo manda para esta página, como a aba Rede do F12. Não altera a página nem envia nada.
+    /// Lê as mensagens que o jogo manda para esta página, como a aba Rede do F12. Não altera a página.
     /// Precisa vir antes de abrir o jogo: a primeira mensagem traz o estado completo.
     /// </summary>
     async Task ListenToGameAsync(CoreWebView2 core)
@@ -157,8 +176,103 @@ public sealed class AccountPane : UserControl
         {
             if (GameMessage.FromFrame(e.ParameterObjectAsJson) is { } message) GameMessageReceived?.Invoke(message);
         };
+        var gameSocket = "";
+        core.GetDevToolsProtocolEventReceiver("Network.webSocketCreated").DevToolsProtocolEventReceived += (_, e) =>
+        {
+            using var doc = JsonDocument.Parse(e.ParameterObjectAsJson);
+            if (IsGame(doc.RootElement.GetProperty("url").GetString()!)) gameSocket = doc.RootElement.GetProperty("requestId").GetString()!;
+        };
+        core.GetDevToolsProtocolEventReceiver("Network.webSocketClosed").DevToolsProtocolEventReceived += (_, e) =>
+        {
+            using var doc = JsonDocument.Parse(e.ParameterObjectAsJson);
+            if (doc.RootElement.GetProperty("requestId").GetString() == gameSocket) GameMessageReceived?.Invoke("""{"t":"painel.caiu"}""");
+        };
         // Os limites evitam que o navegador guarde em memória o corpo de cada download, que não usamos.
         await core.CallDevToolsProtocolMethodAsync("Network.enable", """{"maxTotalBufferSize":1000000,"maxResourceBufferSize":100000}""");
+    }
+
+    static bool IsGame(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host == "pokeidle.io";
+
+    // ---------- Reabastecer ----------
+
+    /// <summary>
+    /// Compra na loja do jogo, pela conexão da própria página e com a mesma mensagem do botão "Comprar".
+    /// Só passa o que o usuário configurou para esta conta.
+    /// </summary>
+    public async Task BuyAsync(string kind, int id, int quantity)
+    {
+        var now = DateTime.UtcNow;
+        if (_web.CoreWebView2 is not { } core || !_account.Automation.Allows(kind, id, quantity, _lastPurchase, now)) return;
+        _lastPurchase = now;
+
+        const string group = "painel-compra";
+        const string send = """
+            function (message) {
+              const socket = this.find((s) => { try { return s.readyState === 1 && new URL(s.url).host === 'pokeidle.io'; } catch { return false; } });
+              socket?.send(message);
+            }
+            """;
+        // Se algo falhar, a aba Automático percebe que a compra não chegou à mochila e espera para tentar de novo.
+        try
+        {
+            var prototype = await CallAsync(core, "Runtime.evaluate", new { expression = "WebSocket.prototype", objectGroup = group }, "result");
+            var sockets = await CallAsync(core, "Runtime.queryObjects", new { prototypeObjectId = prototype, objectGroup = group }, "objects");
+            var message = JsonSerializer.Serialize(new { t = "shop.buy", kind, id, qty = quantity });
+            await CallAsync(core, "Runtime.callFunctionOn",
+                new { objectId = sockets, functionDeclaration = send, arguments = new[] { new { value = message } } }, "result");
+            await core.CallDevToolsProtocolMethodAsync("Runtime.releaseObjectGroup", JsonSerializer.Serialize(new { objectGroup = group }));
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        {
+            // A página foi recarregada ou fechada no meio.
+        }
+    }
+
+    /// <summary>Chama o protocolo do navegador e devolve o número do objeto que veio em <paramref name="result"/>.</summary>
+    static async Task<string> CallAsync(CoreWebView2 core, string method, object parameters, string result)
+    {
+        using var doc = JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync(method, JsonSerializer.Serialize(parameters)));
+        return doc.RootElement.GetProperty(result).TryGetProperty("objectId", out var id) ? id.GetString()! : "";
+    }
+
+    // ---------- Eco ----------
+
+    public async Task SetEchoAsync(bool on)
+    {
+        _echo = on;
+        await ApplyEchoAsync();
+    }
+
+    /// <summary>Coloca o eco na página só quando ele é ligado.</summary>
+    async Task ApplyEchoAsync()
+    {
+        if (_web.CoreWebView2 is not { } core || !IsGame(core.Source)) return;
+        if (_echo && !_echoScriptLoaded)
+        {
+            _echoScriptLoaded = true;
+            using var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("web/eco.js")!);
+            await core.ExecuteScriptAsync(reader.ReadToEnd());
+        }
+        else if (_echoScriptLoaded)
+        {
+            core.PostWebMessageAsJson(_echo ? """{"eco":"ligar"}""" : """{"eco":"desligar"}""");
+        }
+    }
+
+    /// <summary>Repete nesta conta um clique feito em outra.</summary>
+    public void RepeatEcho(string json)
+    {
+        if (_echo && _echoScriptLoaded) _web.CoreWebView2.PostWebMessageAsJson(json);
+    }
+
+    // ---------- Aparência e opções ----------
+
+    public bool HasWarnings => _warnings.Length > 0;
+
+    public void SetWarnings(string[] warnings)
+    {
+        _warnings = warnings;
+        UpdateTitle(_status);
     }
 
     public void SetZoom(double zoom)
@@ -204,7 +318,11 @@ public sealed class AccountPane : UserControl
 
     void UpdateTitle(string? status)
     {
-        _title.Text = status is null ? _account.Name : $"{_account.Name}  ·  {status}";
+        _status = status;
+        string?[] parts = [(HasWarnings ? "⚠ " : "") + _account.Name, status, .. _warnings];
+        _title.Text = string.Join("  ·  ", parts.Where(p => p is not null));
+        _title.ForeColor = HasWarnings ? Color.FromArgb(255, 212, 121) : Color.White;
+        _tips.SetToolTip(_title, string.Join("\n", _warnings));
     }
 
     void UpdateMuteButton()

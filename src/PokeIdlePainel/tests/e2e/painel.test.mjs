@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -69,28 +69,53 @@ const MENSAGENS = [
   {
     t: 'welcome', multHpSelvagem: 5, multDanoSelvagem: 1.8, ampliacaoHunt: 1.5, tiposBoost: [],
     tabelaTipos: { ELECTRIC: { WATER: 2, GROUND: 0 } }, hunts,
+    catalogoBolas: [{ id: 1, nome: 'Poke Ball', compravel: true, priceGold: 10 }],
     estado: {
-      cheio: true, nick: 'Falso', level: 60, activeId: 1, huntSlug: 'caverna',
+      cheio: true, gold: 5000, balls: { 1: 10 }, items: {}, nick: 'Falso', level: 60, activeId: 1, huntSlug: 'caverna',
       pokemons: [{ id: 1, speciesId: 25, nome: 'Pikachu', tipos: ['ELECTRIC'], level: 55, slot: 0, stats: iguais(110), ivs: iguais(16), maxHp: 1320 }],
     },
   },
   { t: 'estado', estado: { huntSlug: 'lago', pkParcial: [{ id: 1, level: 56 }] } },
 ];
 
+/** Faz o papel do jogo (WebSocket, com loja) e do GitHub (HTTP, com uma "versão 9.0.0" que é o próprio exe testado). */
 async function servidorDeMentira() {
   const quadro = (texto) => {
     const b = Buffer.from(texto);
     const cabeca = b.length < 126 ? [0x81, b.length] : [0x81, 126, b.length >> 8, b.length & 255];
     return Buffer.concat([Buffer.from(cabeca), b]);
   };
-  const s = createServer().on('upgrade', (req, socket) => {
+  // Mensagens curtas do navegador: um quadro só, com máscara.
+  const lerQuadro = (b) => ((b[0] & 15) === 1 ? Buffer.from(b.subarray(6, 6 + (b[1] & 127))).map((x, i) => x ^ b[2 + (i % 4)]).toString() : null);
+  const programa = await readFile(EXE);
+  const compras = [];
+  const s = createServer((req, res) => {
+    if (req.url === '/novo.exe') return res.writeHead(200, { 'content-length': programa.length }).end(programa);
+    const digest = `sha256:${createHash('sha256').update(programa).digest('hex')}`;
+    return res.end(JSON.stringify({ tag_name: 'v9.0.0', assets: [{ name: 'PokeIdlePainel.exe', browser_download_url: `${s.url}novo.exe`, digest }] }));
+  }).on('upgrade', (req, socket) => {
     const chave = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
     socket.on('error', () => {});
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${chave}\r\n\r\n`);
-    for (const m of MENSAGENS) socket.write(quadro(JSON.stringify(m)));
+    s.mandar = (m) => socket.write(quadro(JSON.stringify(m)));
+    MENSAGENS.forEach(s.mandar);
+    socket.on('data', (b) => {
+      const texto = lerQuadro(b);
+      if (!texto) return;
+      compras.push(JSON.parse(texto));
+      s.mandar({ t: 'estado', estado: { gold: 4000, balls: { 1: 110 } } });
+    });
   });
   await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
-  return s;
+  return Object.assign(s, { compras, url: `http://127.0.0.1:${s.address().port}/` });
+}
+
+async function ate(condicao, segundos, erro) {
+  for (let i = 0; i < segundos * 4; i++) {
+    if (await condicao()) return;
+    await espera(250);
+  }
+  assert.fail(erro);
 }
 
 // ---------- Teste ----------
@@ -103,11 +128,15 @@ test('abas, Hunt e login depois de reabrir', { skip: !EXE && 'defina PAINEL_EXE'
   const dados = join(raiz, 'PokeIdlePainel'); // o mesmo nome que a versão 1.0 usava dentro de %LOCALAPPDATA%
   await mkdir(dados);
   const servidor = await servidorDeMentira();
-  const abrir = () => janela('-Acao', 'abrir', '-Exe', EXE, '-Dados', dados);
+  const exe = join(raiz, 'PainelDeTeste.exe'); // cópia: o teste de atualização troca o arquivo
+  const abrir = () => janela('-Acao', 'abrir', '-Exe', exe, '-Dados', dados, '-Atualizacao', servidor.url);
+  const clicar = (nome) => janela('-Acao', 'clicar', '-Id', id, '-Nome', nome);
   let id;
   try {
+    await copyFile(EXE, exe);
+    const Automation = { Restock: true, MinGold: 100, Rules: [{ Kind: 'ball', Id: 1, On: true, Below: 50, Buy: 100 }] };
     await writeFile(join(dados, 'painel.json'), JSON.stringify({
-      Accounts: [1, 2, 3, 4].map((i) => ({ Id: `teste${i}`, Name: `Conta ${i}`, Muted: true })), Zoom: 0.5,
+      Accounts: [1, 2, 3, 4].map((i) => ({ Id: `teste${i}`, Name: `Conta ${i}`, Muted: true, Automation })), Zoom: 0.5,
     }));
     id = await abrir();
     let p = await conectar();
@@ -143,6 +172,53 @@ test('abas, Hunt e login depois de reabrir', { skip: !EXE && 'defina PAINEL_EXE'
       assert.deepEqual(volta, grade, 'Ver todas volta para a grade');
     });
 
+    await t.test('Vertical, Horizontal e Grade mudam a divisão de Ver todas', async () => {
+      // outerWidth, e não innerWidth: a página do jogo se encolhe para caber quando a tela é estreita ou baixa.
+      const formato = () => p.contas[0].js('[outerWidth, outerHeight]');
+      const [l, a] = await formato();
+      const perto = (x, y) => Math.abs(x - y) < 40;
+      for (const [nome, largura, altura] of [['Vertical', l / 2, a * 2], ['Horizontal', l * 2, a / 2], ['Grade', l, a]]) {
+        await clicar(nome);
+        let agora;
+        for (let i = 0; i < 25 && !(agora && perto(agora[0], largura) && perto(agora[1], altura)); i++) {
+          await espera(200);
+          agora = await formato();
+        }
+        assert.ok(perto(agora[0], largura) && perto(agora[1], altura), `${nome}: ${agora}, esperado ${[largura, altura]}`);
+      }
+    });
+
+    await t.test('o Eco repete o clique nas outras contas só enquanto está ligado', async () => {
+      for (const c of p.contas) {
+        await c.js(`(() => {
+          const b = Object.assign(document.createElement('button'), { id: 'teste-eco', textContent: 'Teste' });
+          b.style = 'position:fixed;left:0;top:0;width:80px;height:80px;z-index:2147483647';
+          window.__cliques = 0;
+          b.onclick = () => window.__cliques++;
+          document.body.append(b);
+        })()`);
+      }
+      const clique = async () => {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await p.contas[0].cmd('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'left', clickCount: 1 });
+        }
+      };
+      const cliques = () => Promise.all(p.contas.map((c) => c.js('window.__cliques')));
+      await clique();
+      await espera(1000);
+      assert.deepEqual(await cliques(), [1, 0, 0, 0], 'começa desligado');
+      await clicar('Eco: desligado');
+      await espera(1000);
+      await clique();
+      await ate(async () => (await cliques()).join() === '2,1,1,1', 6, 'ligado repete uma vez em cada');
+      await clicar('Eco: LIGADO');
+      await espera(500);
+      await clique();
+      await espera(1000);
+      assert.deepEqual(await cliques(), [3, 1, 1, 1], 'desligado para');
+      for (const c of p.contas) await c.js("document.querySelector('#teste-eco').remove()");
+    });
+
     await t.test('as contas de trás continuam rodando em velocidade normal', async () => {
       const tiques = () => Promise.all(p.contas.map((c) => c.js('window.__tiques')));
       const antes = await tiques();
@@ -158,7 +234,9 @@ test('abas, Hunt e login depois de reabrir', { skip: !EXE && 'defina PAINEL_EXE'
       await conta.cmd('Page.setBypassCSP', { enabled: true }); // só para esta página aceitar o servidor de mentira
       await conta.cmd('Page.reload');
       await espera(2000);
-      await conta.js(`window.__ws = new WebSocket('ws://127.0.0.1:${servidor.address().port}'); 0`);
+      // O painel só compra pela conexão do pokeidle.io: esta finge ser ela.
+      await conta.js(`window.__ws = new WebSocket('ws://127.0.0.1:${servidor.address().port}');
+        Object.defineProperty(window.__ws, 'url', { value: 'wss://pokeidle.io/' }); 0`);
       await janela('-Acao', 'clicar', '-Id', id, '-Nome', 'Hunt');
       let texto = '';
       for (let i = 0; i < 40 && !texto.includes('Em campo: Pikachu Nv 56'); i++) {
@@ -192,6 +270,31 @@ test('abas, Hunt e login depois de reabrir', { skip: !EXE && 'defina PAINEL_EXE'
       for (const c of p.contas.slice(1)) assert.equal(await c.js('window.__marca'), true, 'trocar de aba não recarrega');
     });
 
+    await t.test('compra o que falta, uma vez só, mesmo com outra aba aberta', async () => {
+      const pedido = { t: 'shop.buy', kind: 'ball', id: 1, qty: 100 };
+      await ate(() => servidor.compras.length > 0, 15, 'tinha 10 bolas, abaixo de 50');
+      assert.deepEqual(servidor.compras, [pedido]);
+      await clicar('Ver todas');
+      await espera(7000);
+      servidor.mandar({ t: 'estado', estado: { balls: { 1: 80 } } });
+      await espera(3000);
+      assert.equal(servidor.compras.length, 1, '80 não está abaixo de 50');
+      servidor.mandar({ t: 'estado', estado: { balls: { 1: 49 } } });
+      await ate(() => servidor.compras.length > 1, 20, 'comprar com a aba Automático fechada');
+      servidor.mandar({ t: 'captcha.pedir' });
+      servidor.mandar({ t: 'estado', estado: { balls: { 1: 0 } } });
+      await clicar('*Automático');
+      await ate(async () => /verificação humana/.test(await p.hunt.js('document.body.innerText')), 15, 'avisa da verificação');
+      await espera(7000);
+      assert.deepEqual(servidor.compras, [pedido, pedido], 'não compra enquanto o jogo espera a verificação');
+      assert.match(await janela('-Acao', 'listar', '-Id', id), /⚠ Automático|\? Autom/);
+      if (process.env.PAINEL_FOTO) {
+        const { result } = await p.hunt.cmd('Page.captureScreenshot', { format: 'png' });
+        await writeFile(process.env.PAINEL_FOTO.replace(/\.png$/, '-auto.png'), Buffer.from(result.data, 'base64'));
+      }
+      await clicar('Hunt');
+    });
+
     await t.test('o login gravado continua depois de fechar e abrir', async () => {
       // As mesmas áreas em que o jogo guarda a sessão; fecha logo em seguida, sem dar tempo extra para gravar.
       for (const [i, c] of p.contas.entries()) {
@@ -210,11 +313,21 @@ test('abas, Hunt e login depois de reabrir', { skip: !EXE && 'defina PAINEL_EXE'
       p.fechar();
     });
 
+    await t.test('atualizar troca o programa, reabre e mantém os logins', async () => {
+      await ate(async () => /Atualizar para 9/.test(await janela('-Acao', 'listar', '-Id', id)), 20, 'mostra o botão');
+      await clicar('Atualizar para*');
+      id = await janela('-Acao', 'reaberto', '-Id', id, '-Exe', exe);
+      p = await conectar();
+      assert.deepEqual(await lerLogins(p.contas), ['0', '1', '2', '3'].map((i) => `conta${i}|teste_ck=${i}`));
+      assert.ok(!(await readdir(raiz)).includes('PainelDeTeste.exe.novo'), 'o arquivo baixado virou o programa');
+      p.fechar();
+    });
+
     await t.test('uma pasta nova traz as contas e os logins do painel antigo', async () => {
       const antes = ['0', '1', '2', '3'].map((i) => `conta${i}|teste_ck=${i}`);
       assert.equal(await janela('-Acao', 'fechar', '-Id', id), 'fechou');
       id = null;
-      id = await janela('-Acao', 'abrir', '-Exe', EXE, '-Dados', join(raiz, 'nova'), '-AppDataAntigo', raiz);
+      id = await janela('-Acao', 'abrir', '-Exe', exe, '-Dados', join(raiz, 'nova'), '-AppDataAntigo', raiz);
       p = await conectar();
       assert.deepEqual(await lerLogins(p.contas), antes);
       p.fechar();

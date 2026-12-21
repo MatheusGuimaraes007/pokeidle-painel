@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -9,7 +9,7 @@
     <RootNamespace>PokeIdlePainel</RootNamespace>
     <AssemblyName>PokeIdlePainel</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>PokeIdle Painel</Product>
   </PropertyGroup>
 
@@ -25,6 +25,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <!-- A tela de Hunt vai dentro do exe. -->
+  <ItemGroup>
+    <EmbeddedResource Include="web\*" LogicalName="web/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- O pacote do WebView2 referencia também a versão WPF, que este app (WinForms) não usa e que gera

@@ -1,13 +1,19 @@
 namespace PokeIdlePainel;
 
-/// <summary>Janela principal: barra de cima e a grade com até 4 contas.</summary>
+/// <summary>Janela principal: barra de cima, abas (Ver todas, Tela 1 a 4, Hunt) e as contas.</summary>
 public sealed class MainForm : Form
 {
     static readonly double[] ZoomSteps = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
+    const int AllTab = 0; // 1 a MaxAccounts são as telas
+    const int HuntTab = DeckConfig.MaxAccounts + 1;
+
     readonly DeckConfig _config;
     readonly List<AccountPane> _panes = new();
-    readonly TableLayoutPanel _grid = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(16, 16, 20), Padding = new Padding(2) };
+    readonly Panel _host = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(16, 16, 20) };
+    readonly HuntPane _hunt;
+    readonly ToolStripButton[] _tabs = new ToolStripButton[HuntTab + 1];
+    readonly Font _selectedTabFont;
     readonly ToolStripButton _addButton;
     readonly ToolStripLabel _zoomLabel = new();
     readonly ToolStripLabel _countLabel = new() { Alignment = ToolStripItemAlignment.Right };
@@ -22,44 +28,68 @@ public sealed class MainForm : Form
         Size = new Size(config.WindowWidth ?? 1400, config.WindowHeight ?? 900);
         if (config.WindowMaximized) WindowState = FormWindowState.Maximized;
 
-        var bar = new ToolStrip
-        {
-            GripStyle = ToolStripGripStyle.Hidden,
-            RenderMode = ToolStripRenderMode.System,
-            // Sem isto as etiquetas herdam o fundo escuro da janela e o texto some.
-            BackColor = SystemColors.Control,
-            ForeColor = SystemColors.ControlText,
-            Padding = new Padding(6, 2, 6, 2),
-        };
+        var bar = NewBar();
         _addButton = new ToolStripButton("+ Conta", null, async (_, _) => await AddAccountAsync())
         {
             ToolTipText = $"Abrir mais uma conta (até {DeckConfig.MaxAccounts}, o limite das regras do jogo)",
         };
         bar.Items.Add(_addButton);
         bar.Items.Add(new ToolStripSeparator());
-        bar.Items.Add(new ToolStripButton("Zoom −", null, (_, _) => StepZoom(-1)) { ToolTipText = "Diminuir o zoom de todas as contas" });
+        bar.Items.Add(new ToolStripButton("Zoom −", null, (_, _) => StepZoom(-1)) { ToolTipText = "Diminuir o zoom desta visualização" });
         bar.Items.Add(_zoomLabel);
-        bar.Items.Add(new ToolStripButton("Zoom +", null, (_, _) => StepZoom(+1)) { ToolTipText = "Aumentar o zoom de todas as contas" });
+        bar.Items.Add(new ToolStripButton("Zoom +", null, (_, _) => StepZoom(+1)) { ToolTipText = "Aumentar o zoom desta visualização" });
         bar.Items.Add(new ToolStripButton("100%", null, (_, _) => SetZoom(1.0)) { ToolTipText = "Voltar o zoom para 100%" });
         bar.Items.Add(new ToolStripSeparator());
         bar.Items.Add(new ToolStripButton("Som: desligar todas", null, (_, _) => SetAllMuted(true)));
         bar.Items.Add(new ToolStripButton("Som: ligar todas", null, (_, _) => SetAllMuted(false)));
         bar.Items.Add(new ToolStripSeparator());
-        bar.Items.Add(new ToolStripButton("Recarregar todas", null, (_, _) => _panes.ForEach(p => p.Reload())));
+        bar.Items.Add(new ToolStripButton("Recarregar todas", null, (_, _) => ReloadAll()));
         bar.Items.Add(_countLabel);
 
-        Controls.Add(_grid);
+        var tabBar = NewBar();
+        _selectedTabFont = new Font(tabBar.Font, FontStyle.Bold);
+        for (var i = 0; i < _tabs.Length; i++)
+        {
+            var tab = i;
+            _tabs[i] = new ToolStripButton("", null, (_, _) => SelectTab(tab)) { Padding = new Padding(8, 3, 8, 3) };
+            if (i == HuntTab) tabBar.Items.Add(new ToolStripSeparator());
+            tabBar.Items.Add(_tabs[i]);
+        }
+
+        _hunt = new HuntPane(config.SingleZoom) { Visible = false };
+        _host.Controls.Add(_hunt);
+        _host.Resize += (_, _) => ArrangePanes();
+
+        // O último adicionado fica no topo.
+        Controls.Add(_host);
+        Controls.Add(tabBar);
         Controls.Add(bar);
 
-        UpdateZoomLabel();
+        SelectTab(config.SelectedTab);
         Shown += async (_, _) => await LoadAccountsAsync();
         FormClosing += (_, _) => SaveWindowState();
     }
 
+    static ToolStrip NewBar() => new()
+    {
+        GripStyle = ToolStripGripStyle.Hidden,
+        RenderMode = ToolStripRenderMode.System,
+        // Sem isto as etiquetas herdam o fundo escuro da janela e o texto some.
+        BackColor = SystemColors.Control,
+        ForeColor = SystemColors.ControlText,
+        Padding = new Padding(6, 2, 6, 2),
+    };
+
+    // ---------- Contas ----------
+
     async Task LoadAccountsAsync()
     {
-        foreach (var account in _config.Accounts.ToList())
+        var accounts = _config.Accounts.ToList();
+        // A Hunt abre junto: o jogo só manda o estado completo uma vez, quando a conta entra.
+        var hunt = _hunt.InitializeAsync();
+        foreach (var account in accounts)
             await AddPaneAsync(account);
+        await hunt;
     }
 
     async Task AddAccountAsync()
@@ -90,11 +120,15 @@ public sealed class MainForm : Form
 
     async Task AddPaneAsync(AccountConfig account)
     {
-        var pane = new AccountPane(account, _config.Zoom);
-        pane.ConfigChanged += (_, _) => Save();
+        var pane = new AccountPane(account, _config.GridZoom);
+        pane.ConfigChanged += (_, _) => { Save(); AccountsChanged(); };
         pane.RemoveRequested += async (_, _) => await RemovePaneAsync(pane);
+        pane.GameMessageReceived += message => _hunt.AddGameMessage(account.Id, message);
+        pane.PageLeft += () => _hunt.ResetAccount(account.Id);
         _panes.Add(pane);
-        RebuildGrid();
+        _host.Controls.Add(pane);
+        AccountsChanged();
+        SelectTab(_config.SelectedTab);
         await pane.InitializeAsync();
     }
 
@@ -109,65 +143,118 @@ public sealed class MainForm : Form
         await pane.ClearDataAsync(ask: false);
         _panes.Remove(pane);
         _config.Accounts.Remove(pane.Account);
-        if (_config.Accounts.Count == 0)
-        {
-            // Sempre fica ao menos uma conta aberta.
-            Save();
-            RebuildGrid();
-            pane.Dispose();
-            await AddAccountAsync();
-            return;
-        }
         Save();
-        RebuildGrid();
+        _host.Controls.Remove(pane);
         pane.Dispose();
+        AccountsChanged();
+        SelectTab(AllTab);
+        // Sempre fica ao menos uma conta aberta.
+        if (_config.Accounts.Count == 0) await AddAccountAsync();
     }
 
-    /// <summary>1 conta: tela cheia. 2: lado a lado. 3 ou 4: grade 2×2.</summary>
-    void RebuildGrid()
+    /// <summary>Uma conta entrou, saiu ou mudou de nome.</summary>
+    void AccountsChanged()
     {
-        var count = _panes.Count;
-        var columns = count <= 1 ? 1 : 2;
-        var rows = count <= 2 ? 1 : 2;
-
-        _grid.SuspendLayout();
-        _grid.Controls.Clear();
-        _grid.ColumnStyles.Clear();
-        _grid.RowStyles.Clear();
-        _grid.ColumnCount = columns;
-        _grid.RowCount = rows;
-        for (var c = 0; c < columns; c++) _grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
-        for (var r = 0; r < rows; r++) _grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
-        for (var i = 0; i < count; i++)
-        {
-            _grid.Controls.Add(_panes[i], i % columns, i / columns);
-            // Com 3 contas, a terceira ocupa a linha de baixo inteira.
-            _grid.SetColumnSpan(_panes[i], count == 3 && i == 2 ? 2 : 1);
-        }
-        _grid.ResumeLayout();
-
-        _addButton.Enabled = count < DeckConfig.MaxAccounts;
-        _countLabel.Text = $"{count}/{DeckConfig.MaxAccounts} contas";
+        _hunt.SetAccounts(_panes.Select(p => p.Account));
+        _addButton.Enabled = _panes.Count < DeckConfig.MaxAccounts;
+        _countLabel.Text = $"{_panes.Count}/{DeckConfig.MaxAccounts} contas";
+        UpdateTabs();
     }
+
+    void ReloadAll()
+    {
+        _hunt.Reload();
+        _hunt.SetAccounts(_panes.Select(p => p.Account));
+        _panes.ForEach(p => p.Reload());
+    }
+
+    // ---------- Abas ----------
+
+    /// <summary>A tela aberta sozinha, ou null em "Ver todas" e "Hunt" (ou se essa conta ainda não abriu).</summary>
+    AccountPane? SinglePane => _config.SelectedTab is > AllTab and < HuntTab ? _panes.ElementAtOrDefault(_config.SelectedTab - 1) : null;
+
+    void SelectTab(int tab)
+    {
+        if (_config.SelectedTab != tab)
+        {
+            _config.SelectedTab = tab;
+            Save();
+        }
+        _hunt.Visible = tab == HuntTab;
+        ArrangePanes();
+        ApplyZoom();
+        UpdateTabs();
+    }
+
+    /// <summary>
+    /// As contas que não estão na aba continuam abertas atrás, na posição da grade: nada recarrega nem para ao trocar de aba.
+    /// </summary>
+    void ArrangePanes()
+    {
+        var area = _host.ClientRectangle;
+        if (area.Width == 0 || area.Height == 0) return; // janela minimizada
+        var tiles = Tiles.Layout(area, _panes.Count);
+        for (var i = 0; i < _panes.Count; i++)
+            _panes[i].Bounds = _panes[i] == SinglePane ? area : tiles[i];
+        SinglePane?.BringToFront();
+        if (!_hunt.Visible) return;
+        _hunt.Bounds = area;
+        _hunt.BringToFront();
+    }
+
+    void UpdateTabs()
+    {
+        for (var i = 0; i < _tabs.Length; i++)
+        {
+            var account = i is > AllTab and < HuntTab ? _panes.ElementAtOrDefault(i - 1)?.Account : null;
+            _tabs[i].Text = i switch
+            {
+                AllTab => "Ver todas",
+                HuntTab => "Hunt",
+                _ => account is null ? $"Tela {i}" : $"Tela {i}: {account.Name}",
+            };
+            _tabs[i].Enabled = i is AllTab or HuntTab || account is not null;
+            _tabs[i].ToolTipText = i switch
+            {
+                AllTab => "Todas as contas em grade",
+                HuntTab => "Ranking das melhores hunts para os seus pokémon",
+                _ => account is null ? "Clique em \"+ Conta\" para usar esta tela" : "Só esta conta, ocupando o painel inteiro",
+            };
+            _tabs[i].Checked = i == _config.SelectedTab;
+            _tabs[i].Font = _tabs[i].Checked ? _selectedTabFont : null;
+        }
+    }
+
+    // ---------- Zoom e som ----------
+
+    /// <summary>A grade e as telas cheias têm zoom separado: o que cabe em 1/4 da janela fica pequeno demais na tela cheia.</summary>
+    double CurrentZoom => _config.SelectedTab == AllTab ? _config.GridZoom : _config.SingleZoom;
 
     void StepZoom(int direction)
     {
-        var index = Array.FindIndex(ZoomSteps, z => z >= _config.Zoom - 0.001);
+        var index = Array.FindIndex(ZoomSteps, z => z >= CurrentZoom - 0.001);
         if (index < 0) index = ZoomSteps.Length - 1;
         SetZoom(ZoomSteps[Math.Clamp(index + direction, 0, ZoomSteps.Length - 1)]);
     }
 
     void SetZoom(double zoom)
     {
-        _config.Zoom = zoom;
-        _panes.ForEach(p => p.SetZoom(zoom));
-        UpdateZoomLabel();
+        if (_config.SelectedTab == AllTab) _config.GridZoom = zoom;
+        else _config.SingleZoom = zoom;
+        ApplyZoom();
         Save();
     }
 
-    void UpdateZoomLabel() => _zoomLabel.Text = $"{Math.Round(_config.Zoom * 100)}%";
+    void ApplyZoom()
+    {
+        foreach (var pane in _panes) pane.SetZoom(pane == SinglePane ? _config.SingleZoom : _config.GridZoom);
+        _hunt.SetZoom(_config.SingleZoom);
+        _zoomLabel.Text = $"{Math.Round(CurrentZoom * 100)}%";
+    }
 
     void SetAllMuted(bool muted) => _panes.ForEach(p => p.SetMuted(muted));
+
+    // ---------- Configuração ----------
 
     void SaveWindowState()
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PokeIdlePainel;
 
@@ -10,30 +11,43 @@ public sealed class AccountConfig
     public bool Muted { get; set; } = true;
 }
 
-/// <summary>Tudo o que o painel guarda. Fica só neste PC, em %LOCALAPPDATA%\PokeIdlePainel\painel.json.</summary>
+/// <summary>Tudo o que o painel guarda. Fica só neste PC, em PokeIdlePainel\painel.json na pasta do usuário.</summary>
 public sealed class DeckConfig
 {
     /// <summary>Limite das regras do pokeidle.io (seção 5 dos Termos): até 4 contas por pessoa.</summary>
     public const int MaxAccounts = 4;
 
-    public const string GameUrl = "https://pokeidle.io/";
+    public const string GameUrl = "https://pokeidle.io/app";
+
+    static readonly string? CustomFolder = Environment.GetEnvironmentVariable("POKEIDLE_PAINEL_DADOS");
 
     /// <summary>A variável POKEIDLE_PAINEL_DADOS troca a pasta (para testes ou para levar num pendrive).</summary>
-    public static string DataFolder { get; } =
-        Environment.GetEnvironmentVariable("POKEIDLE_PAINEL_DADOS") is { Length: > 0 } custom
-            ? Path.GetFullPath(custom)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PokeIdlePainel");
+    public static bool IsCustomFolder => !string.IsNullOrEmpty(CustomFolder);
+
+    /// <summary>Fora de AppData de propósito: ver <see cref="OldData"/>.</summary>
+    public static string DataFolder { get; } = IsCustomFolder
+        ? Path.GetFullPath(CustomFolder!)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PokeIdlePainel");
 
     public static string WebViewFolder => Path.Combine(DataFolder, "WebView2");
 
     static string ConfigPath => Path.Combine(DataFolder, "painel.json");
 
+    public static bool Exists => File.Exists(ConfigPath);
+
     static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public List<AccountConfig> Accounts { get; set; } = new();
 
-    /// <summary>Zoom de todas as contas, 0.25 a 3.0.</summary>
-    public double Zoom { get; set; } = 1.0;
+    /// <summary>Zoom das contas em "Ver todas", 0.25 a 3.0. No arquivo chama "Zoom", como na versão 1.0.</summary>
+    [JsonPropertyName("Zoom")]
+    public double GridZoom { get; set; } = 1.0;
+
+    /// <summary>Zoom da conta aberta sozinha e da Hunt, 0.25 a 3.0.</summary>
+    public double SingleZoom { get; set; } = 1.0;
+
+    /// <summary>Aba aberta: 0 = Ver todas, 1 a 4 = Tela, 5 = Hunt.</summary>
+    public int SelectedTab { get; set; }
 
     public int? WindowWidth { get; set; }
     public int? WindowHeight { get; set; }
@@ -73,7 +87,11 @@ public sealed class DeckConfig
             config.Accounts.Add(new AccountConfig { Name = "Conta 1" });
         if (config.Accounts.Count > MaxAccounts)
             config.Accounts = config.Accounts.Take(MaxAccounts).ToList();
-        config.Zoom = Math.Clamp(config.Zoom, 0.25, 3.0);
+        config.GridZoom = Math.Clamp(config.GridZoom, 0.25, 3.0);
+        config.SingleZoom = Math.Clamp(config.SingleZoom, 0.25, 3.0);
+        // Aba de uma conta que não existe mais (ou valor inválido): volta para "Ver todas".
+        if (config.SelectedTab != MaxAccounts + 1 && (config.SelectedTab < 0 || config.SelectedTab > config.Accounts.Count))
+            config.SelectedTab = 0;
         return config;
     }
 

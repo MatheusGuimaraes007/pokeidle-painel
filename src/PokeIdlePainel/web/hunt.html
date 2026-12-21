@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Hunt</title>
+<link rel="stylesheet" href="hunt.css">
+</head>
+<body>
+<header>
+  <div class="linha">
+    <label>Conta <select id="conta"></select></label>
+    <label>Pokémon <select id="pokemon"></select></label>
+    <label>Ordenar por
+      <select id="ordem">
+        <option value="xpPk">XP/h do pokémon</option>
+        <option value="xpTr">XP/h do treinador</option>
+        <option value="ouro">Ouro/h</option>
+        <option value="abates">Abates/h</option>
+      </select>
+    </label>
+    <label>Alvos por golpe
+      <select id="alvos" title="Quantos selvagens cada golpe acerta. Automático: 1, ou 4 se o pokémon tem o TM AoE.">
+        <option value="auto">Automático</option><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option>
+      </select>
+    </label>
+    <label class="marca"><input type="checkbox" id="liberadas" checked> Só as do meu nível</label>
+    <label class="marca"><input type="checkbox" id="seguras"> Esconder as que matam em um golpe</label>
+    <label class="marca"><input type="checkbox" id="pocao" checked> Poção automática ligada</label>
+    <input type="search" id="busca" placeholder="Buscar hunt, pokémon ou tipo">
+  </div>
+  <div id="resumo"></div>
+</header>
+<main>
+  <p id="aviso"></p>
+  <table id="tabela" hidden>
+    <thead>
+      <tr>
+        <th>#</th><th>Hunt</th><th>Nível</th><th>Selvagens</th>
+        <th>XP/h pokémon</th><th>XP/h treinador</th><th>Ouro/h</th><th>Abates/h</th>
+        <th title="Tempo de luta por selvagem derrotado">Tempo/abate</th>
+        <th title="Quanto o golpe mais forte do selvagem tira da sua vida">Risco</th>
+        <th title="Quantas vezes o pokémon deve cair por hora">Mortes/h</th>
+        <th title="O golpe que mais causa dano nesta hunt">Melhor golpe</th>
+      </tr>
+    </thead>
+    <tbody id="linhas"></tbody>
+  </table>
+  <p class="nota">Estimativa feita com as fórmulas publicadas pelo jogo, para um selvagem médio. Não conta o tempo de voltar
+    depois de cair nem o tempo de captura. O painel só lê os dados: para trocar de hunt, use o mapa do jogo.</p>
+</main>
+<script type="module" src="hunt.js"></script>
+</body>
+</html>

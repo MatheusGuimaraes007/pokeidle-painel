@@ -22,14 +22,19 @@ public sealed class AccountPane : UserControl
     /// <summary>O usuário pediu para tirar esta conta do painel.</summary>
     public event EventHandler? RemoveRequested;
 
+    /// <summary>O jogo mandou uma mensagem que a tela de Hunt usa.</summary>
+    public event Action<string>? GameMessageReceived;
+
+    /// <summary>A página da conta foi trocada ou recarregada.</summary>
+    public event Action? PageLeft;
+
     public AccountConfig Account => _account;
 
     public AccountPane(AccountConfig account, double zoom)
     {
         _account = account;
         _zoom = zoom;
-        Dock = DockStyle.Fill;
-        Margin = new Padding(2);
+        Padding = new Padding(2);
         BackColor = Color.FromArgb(24, 24, 28);
 
         var header = new TableLayoutPanel
@@ -129,11 +134,31 @@ public sealed class AccountPane : UserControl
         var core = _web.CoreWebView2;
         core.IsMuted = _account.Muted;
         core.Settings.IsStatusBarEnabled = false;
-        core.NavigationStarting += (_, _) => UpdateTitle("carregando…");
+        core.NavigationStarting += (_, _) =>
+        {
+            UpdateTitle("carregando…");
+            PageLeft?.Invoke();
+        };
         core.NavigationCompleted += (_, e) =>
             UpdateTitle(e.IsSuccess ? null : $"erro ao carregar ({e.WebErrorStatus}) — clique em ⟳");
         _web.ZoomFactor = _zoom;
+        await ListenToGameAsync(core);
+        if (IsDisposed) return;
         core.Navigate(DeckConfig.GameUrl);
+    }
+
+    /// <summary>
+    /// Lê as mensagens que o jogo manda para esta página, como a aba Rede do F12. Não altera a página nem envia nada.
+    /// Precisa vir antes de abrir o jogo: a primeira mensagem traz o estado completo.
+    /// </summary>
+    async Task ListenToGameAsync(CoreWebView2 core)
+    {
+        core.GetDevToolsProtocolEventReceiver("Network.webSocketFrameReceived").DevToolsProtocolEventReceived += (_, e) =>
+        {
+            if (GameMessage.FromFrame(e.ParameterObjectAsJson) is { } message) GameMessageReceived?.Invoke(message);
+        };
+        // Os limites evitam que o navegador guarde em memória o corpo de cada download, que não usamos.
+        await core.CallDevToolsProtocolMethodAsync("Network.enable", """{"maxTotalBufferSize":1000000,"maxResourceBufferSize":100000}""");
     }
 
     public void SetZoom(double zoom)

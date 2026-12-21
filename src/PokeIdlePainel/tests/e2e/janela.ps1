@@ -6,9 +6,13 @@ switch ($Acao) {
     if ($AppDataAntigo) { $env:POKEIDLE_PAINEL_TESTE_APPDATA = $AppDataAntigo }
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9377 --remote-allow-origins=*'
     $p = Start-Process -FilePath $Exe -PassThru
-    for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }
-    # Fora da tela e sem pegar o foco, para nao atrapalhar quem esta usando o PC.
-    [void][W.U]::SetWindowPos($p.MainWindowHandle, [IntPtr]1, -5000, 100, 1200, 800, 0x0010)
+    # Fora da tela e sem pegar o foco, para não atrapalhar quem está usando o PC. A primeira janela pode ser o aviso de importação.
+    for ($i = 0; $i -lt 400; $i++) {
+      Start-Sleep -Milliseconds 100; $p.Refresh()
+      if ($p.MainWindowHandle -eq 0) { continue }
+      [void][W.U]::SetWindowPos($p.MainWindowHandle, [IntPtr]1, -5000, 100, 1200, 800, 0x0010)
+      if ($p.MainWindowTitle -eq 'PokeIdle Painel') { break }
+    }
     $p.Id
   }
   'fechar' {

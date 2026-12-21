@@ -28,7 +28,9 @@ static class Program
         var old = OldData.Find(testFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
         if (old is null) return true;
 
-        while (!OldData.WaitUntilFree(old, TimeSpan.FromSeconds(4)))
+        using var notice = ShowNotice("Trazendo suas contas do painel antigo…");
+        // Depois que a janela antiga fecha, o navegador ainda leva alguns segundos (5 s medidos) para soltar a pasta.
+        while (!OldData.WaitUntilFree(old, TimeSpan.FromSeconds(20)))
         {
             if (MessageBox.Show(
                     "O painel antigo ainda está aberto.\n\nFeche a janela dele e clique em Repetir para eu trazer as contas já conectadas.",
@@ -46,5 +48,18 @@ static class Program
                 Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
+    }
+
+    static Form ShowNotice(string text)
+    {
+        var notice = new Form
+        {
+            Text = text, ClientSize = new Size(420, 90), ControlBox = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterScreen,
+        };
+        notice.Controls.Add(new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter });
+        notice.Show();
+        notice.Refresh();
+        return notice;
     }
 }

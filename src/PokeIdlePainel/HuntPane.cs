@@ -6,7 +6,8 @@ using Microsoft.Web.WebView2.WinForms;
 namespace PokeIdlePainel;
 
 /// <summary>
-/// A tela de Hunt (arquivos em web/, embutidos no exe). Mostra o ranking calculado com as mensagens que o jogo mandou às contas.
+/// As abas Hunt e Automático (arquivos em web/, embutidos no exe). Trabalham com as mensagens que o jogo mandou às contas,
+/// mesmo quando outra aba está aberta.
 /// A página é entregue pelo painel no endereço pokeidle.io/__painel/ para poder usar os módulos públicos de regras do jogo;
 /// esse endereço nunca chega ao servidor. Usa um perfil próprio, sem login.
 /// </summary>
@@ -18,6 +19,16 @@ public sealed class HuntPane : UserControl
     readonly List<string> _waiting = new(); // mensagens de antes de a página abrir
     bool _ready;
     double _zoom;
+    string _view = "hunt";
+
+    /// <summary>O usuário mudou a configuração automática de uma conta.</summary>
+    public event Action<string, AccountAutomation>? AutomationChanged;
+
+    /// <summary>Hora de reabastecer: conta, tipo ("ball" ou "item"), número do item e quantidade.</summary>
+    public event Action<string, string, int, int>? PurchaseRequested;
+
+    /// <summary>O que precisa de atenção em uma conta (vazio quando se resolve).</summary>
+    public event Action<string, string[]>? WarningsChanged;
 
     public HuntPane(double zoom)
     {
@@ -51,9 +62,40 @@ public sealed class HuntPane : UserControl
         core.Settings.IsStatusBarEnabled = false;
         core.AddWebResourceRequestedFilter(Address + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) => e.Response = ServeFile(core, e.Request.Uri);
-        core.WebMessageReceived += (_, _) => FlushWaiting();
+        core.WebMessageReceived += (_, e) => HandlePageMessage(e.WebMessageAsJson);
         _web.ZoomFactor = _zoom;
         core.Navigate(Address + "hunt.html");
+    }
+
+    void HandlePageMessage(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var m = doc.RootElement;
+        if (m.ValueKind == JsonValueKind.String)
+        {
+            FlushWaiting(); // "pronto"
+            return;
+        }
+        var account = m.GetProperty("conta").GetString()!;
+        switch (m.GetProperty("tipo").GetString())
+        {
+            case "config":
+                AutomationChanged?.Invoke(account, m.GetProperty("auto").Deserialize<AccountAutomation>()!);
+                break;
+            case "comprar":
+                PurchaseRequested?.Invoke(account, m.GetProperty("kind").GetString()!, m.GetProperty("id").GetInt32(), m.GetProperty("qtd").GetInt32());
+                break;
+            case "avisos":
+                WarningsChanged?.Invoke(account, m.GetProperty("textos").Deserialize<string[]>()!);
+                break;
+        }
+    }
+
+    /// <summary>Escolhe o que a página mostra: "hunt" ou "auto".</summary>
+    public void SetView(string view)
+    {
+        _view = view;
+        Send(new { tipo = "tela", tela = view });
     }
 
     static CoreWebView2WebResourceResponse ServeFile(CoreWebView2 core, string uri)
@@ -72,7 +114,7 @@ public sealed class HuntPane : UserControl
 
     /// <summary>A lista de contas abertas, na ordem das telas.</summary>
     public void SetAccounts(IEnumerable<AccountConfig> accounts) =>
-        Send(new { tipo = "contas", contas = accounts.Select(a => new { id = a.Id, nome = a.Name }) });
+        Send(new { tipo = "contas", contas = accounts.Select(a => new { id = a.Id, nome = a.Name, auto = a.Automation }) });
 
     /// <summary>Uma mensagem do jogo para esta conta.</summary>
     public void AddGameMessage(string accountId, string message) => Send(new { tipo = "jogo", conta = accountId, dados = message });
@@ -106,6 +148,7 @@ public sealed class HuntPane : UserControl
         if (_web.CoreWebView2 is null) return;
         _ready = false;
         _waiting.Clear();
+        SetView(_view);
         _web.CoreWebView2.Navigate(Address + "hunt.html");
     }
 

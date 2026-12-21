@@ -1,5 +1,6 @@
 // Dados da tela de Hunt: o catálogo e as regras vêm dos módulos do próprio jogo (seguem as atualizações dele)
 // e o estado de cada conta vem das mensagens que o jogo mandou para ela. Só leitura.
+import { estadoNovo, produtos } from './automatico.mjs';
 import { amplificar, hpDeCombate, simularHunt, statsDoSelvagem } from './calculo.mjs';
 
 const MS_MEDIDA = 10 * 60_000;
@@ -7,12 +8,14 @@ const MS_MEDIDA_MINIMA = 2 * 60_000;
 
 /** Baixa os módulos e o catálogo de espécies do jogo. */
 export async function carregarJogo() {
-  const [analise, delta, tipo, recarga, tm, outland, ajustes, planilhas, herdar, especiais, megas, nota, mistico, variantes] =
+  const [analise, delta, tipo, recarga, tm, outland, ajustes, planilhas, herdar, especiais, megas, nota, mistico, variantes,
+    vendaNpc, ajusteItem] =
     await Promise.all([
       '/hunt-analyser.mjs', '/shared/estado-delta.mjs', '/shared/tipo-efetividade.mjs', '/shared/cooldown-golpes.mjs',
       '/shared/tm-elemental.mjs', '/shared/outland.mjs', '/shared/ajustes-especie-espelho.mjs',
       '/shared/golpes-planilhas.mjs', '/shared/herdar-base-outland.mjs', '/shared/golpes-especiais.mjs',
       '/shared/megas.mjs', '/shared/nota-pokemon.mjs', '/shared/mistico.mjs', '/shared/formas.mjs',
+      '/shared/venda-npc-item.mjs', '/shared/ajuste-item-espelho.mjs',
     ].map((m) => import(m)));
 
   // Só o catálogo principal é obrigatório; o jogo também segue sem os complementos.
@@ -22,9 +25,9 @@ export async function carregarJogo() {
     if (obrigatorio) throw new Error(`não consegui baixar ${nome}.json`);
     return null;
   };
-  const [base, novos, outlandNovos, formas, correcoes, mapa] = await Promise.all([
+  const [base, novos, outlandNovos, formas, correcoes, mapa, itens] = await Promise.all([
     json('creatures', true), json('creatures-novos'), json('creatures-outland-novos'), json('creatures-formas'),
-    json('creatures-audit-overrides'), json('world/map-markers'),
+    json('creatures-audit-overrides'), json('world/map-markers'), json('items'),
   ]);
 
   // Mesma ordem de ajustes que o jogo aplica ao carregar o catálogo.
@@ -48,6 +51,7 @@ export async function carregarJogo() {
 
   return {
     analise, delta, tipo, recarga, tm,
+    itens: (itens?.items ?? []).filter((i) => !vendaNpc.itemMortoDoJogo(i)).map(ajusteItem.ajustarItemEspelho),
     especies: new Map(lista.map((c) => [c.pokeId, c])),
     areaNoMapa: new Map((mapa?.hunts ?? []).map((m) => [m.slug, m.area])),
     semDex: (id) => megas.isMegaPokeId(id) || variantes.isFormaPokeId(id),
@@ -90,7 +94,7 @@ export function regiaoDaHunt(h, jogo) {
   return REGIOES.findLast((r) => h.nivel >= r.nivel) ?? REGIOES[0];
 }
 
-export const contaNova = (nome) => ({ nome, mesclar: null, regras: null, eu: null, abates: [], desde: 0 });
+export const contaNova = (nome, cfg = null) => ({ nome, cfg, auto: estadoNovo(), mesclar: null, regras: null, eu: null, abates: [], desde: 0 });
 
 /** Aplica uma mensagem do jogo (welcome, estado ou batalha) à conta. */
 export function receber(c, m, jogo, agora = Date.now()) {
@@ -103,6 +107,7 @@ export function receber(c, m, jogo, agora = Date.now()) {
       multHp: m.multHpSelvagem,
       multDano: m.multDanoSelvagem,
       ampliacao: m.ampliacaoHunt ?? 1.5,
+      produtos: produtos({ bolas: m.catalogoBolas }, jogo.itens ?? []),
     };
     c.eu = c.mesclar(m.estado);
     c.abates = [];

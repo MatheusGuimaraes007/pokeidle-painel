@@ -9,6 +9,7 @@ public sealed class AccountConfig
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
     public string Name { get; set; } = "Conta";
     public bool Muted { get; set; } = true;
+    public AccountAutomation Automation { get; set; } = new();
 }
 
 /// <summary>Tudo o que o painel guarda. Fica só neste PC, em PokeIdlePainel\painel.json na pasta do usuário.</summary>
@@ -46,7 +47,9 @@ public sealed class DeckConfig
     /// <summary>Zoom da conta aberta sozinha e da Hunt, 0.25 a 3.0.</summary>
     public double SingleZoom { get; set; } = 1.0;
 
-    /// <summary>Aba aberta: 0 = Ver todas, 1 a 4 = Tela, 5 = Hunt.</summary>
+    public GridLayout GridLayout { get; set; }
+
+    /// <summary>Aba aberta: 0 = Ver todas, 1 a 4 = Tela, 5 = Hunt, 6 = Automático.</summary>
     public int SelectedTab { get; set; }
 
     public int? WindowWidth { get; set; }
@@ -90,7 +93,7 @@ public sealed class DeckConfig
         config.GridZoom = Math.Clamp(config.GridZoom, 0.25, 3.0);
         config.SingleZoom = Math.Clamp(config.SingleZoom, 0.25, 3.0);
         // Aba de uma conta que não existe mais (ou valor inválido): volta para "Ver todas".
-        if (config.SelectedTab != MaxAccounts + 1 && (config.SelectedTab < 0 || config.SelectedTab > config.Accounts.Count))
+        if (config.SelectedTab is not (MaxAccounts + 1 or MaxAccounts + 2) &&(config.SelectedTab < 0 || config.SelectedTab > config.Accounts.Count))
             config.SelectedTab = 0;
         return config;
     }

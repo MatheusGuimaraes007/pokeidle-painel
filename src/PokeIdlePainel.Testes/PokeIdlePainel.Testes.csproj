@@ -17,7 +17,9 @@
   <ItemGroup>
     <Compile Include="..\PokeIdlePainel\OldData.cs" Link="OldData.cs" />
     <Compile Include="..\PokeIdlePainel\GameMessage.cs" Link="GameMessage.cs" />
+    <Compile Include="..\PokeIdlePainel\Automation.cs" Link="Automation.cs" />
     <Compile Include="..\PokeIdlePainel\Tiles.cs" Link="Tiles.cs" />
+    <Compile Include="..\PokeIdlePainel\Updater.cs" Link="Updater.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 

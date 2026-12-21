@@ -2,10 +2,11 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Hunt</title>
+<title>PokeIdle Painel</title>
 <link rel="stylesheet" href="hunt.css">
 </head>
 <body>
+<section id="tela-hunt">
 <header>
   <div class="linha">
     <label>Conta <select id="conta"></select></label>
@@ -32,7 +33,7 @@
   <div id="resumo"></div>
 </header>
 <main>
-  <p id="aviso"></p>
+  <p id="aviso" class="aviso"></p>
   <table id="tabela" hidden>
     <thead>
       <tr>
@@ -49,6 +50,35 @@
   <p class="nota">Estimativa feita com as fórmulas publicadas pelo jogo, para um selvagem médio. Não conta o tempo de voltar
     depois de cair nem o tempo de captura. O painel só lê os dados: para trocar de hunt, use o mapa do jogo.</p>
 </main>
+</section>
+<section id="tela-auto" hidden>
+<header>
+  <div class="linha">
+    <label>Conta <select id="auto-conta"></select></label>
+    <span id="auto-tem-ouro"></span>
+  </div>
+</header>
+<main>
+  <ul id="auto-avisos"></ul>
+  <p id="auto-aviso" class="aviso"></p>
+  <div id="auto-corpo" hidden>
+    <div class="linha">
+      <label class="marca"><input type="checkbox" id="auto-ligado"> Reabastecer sozinho nesta conta</label>
+      <label>Nunca deixar o ouro abaixo de <input type="number" id="auto-ouro" min="0"></label>
+      <button type="button" id="auto-copiar">Copiar para todas as contas</button>
+    </div>
+    <table id="auto-tabela">
+      <thead><tr><th></th><th>Item</th><th>Preço</th><th>Tem</th><th>Quando tiver menos de</th><th>Comprar</th><th>Situação</th></tr></thead>
+      <tbody id="auto-linhas"></tbody>
+    </table>
+    <h2>Últimas compras do painel</h2>
+    <ul id="auto-historico"></ul>
+    <p class="nota">Compra na loja do jogo, com ouro, só os itens marcados. Funciona com o painel aberto, em qualquer aba. Se o jogo
+      não confirmar uma compra, o painel espera cada vez mais antes de tentar de novo. Se o jogo pedir a verificação humana,
+      as compras param até você responder.</p>
+  </div>
+</main>
+</section>
 <script type="module" src="hunt.js"></script>
 </body>
 </html>

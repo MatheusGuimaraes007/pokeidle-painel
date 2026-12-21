@@ -1,4 +1,5 @@
-// Tela de Hunt: recebe do painel as mensagens de cada conta e mostra o ranking. Não envia nada ao jogo.
+// Abas Hunt e Automático: recebe do painel as mensagens de cada conta. A Hunt só mostra; a Automático está em auto.js.
+import { criarAuto } from './auto.js';
 import { abatesMedidos, calcular, carregarJogo, contaNova, receber, TODAS_AS_REGIOES } from './dados.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,8 @@ const nomeTipo = (t) => NOME_TIPO[t] ?? t;
 const ALVOS_COM_AOE = 4;
 
 const contas = new Map();
+const enviar = (m) => window.chrome.webview.postMessage(m);
+const auto = criarAuto(contas, enviar);
 let jogo = null;
 let falha = null;
 let pokemonEscolhido = ''; // vazio = o que está em campo
@@ -42,7 +45,8 @@ function avisar(texto) {
 }
 
 function pintar() {
-  if (document.hidden) return; // outra aba do painel: não gasta processador à toa
+  auto.pintar();
+  if (document.hidden || $('tela-hunt').hidden) return; // outra aba do painel: não gasta processador à toa
   if (falha) return avisar(`A tela de Hunt não carregou: ${falha}. Clique em "Recarregar todas" para tentar de novo.`);
   if (!jogo) return avisar('Carregando os dados do jogo…');
   if (!contas.size) return avisar('Nenhuma conta aberta.');
@@ -172,12 +176,18 @@ const agendarPintura = () => {
 };
 
 function tratar(m) {
+  if (m.tipo === 'tela') {
+    $('tela-hunt').hidden = m.tela !== 'hunt';
+    $('tela-auto').hidden = m.tela !== 'auto';
+    pintar();
+    return;
+  }
   if (m.tipo === 'contas') {
     const ids = new Set(m.contas.map((x) => x.id));
     for (const id of contas.keys()) if (!ids.has(id)) contas.delete(id);
-    for (const { id, nome } of m.contas) {
+    for (const { id, nome, auto: cfg } of m.contas) {
       if (contas.has(id)) contas.get(id).nome = nome;
-      else contas.set(id, contaNova(nome));
+      else contas.set(id, contaNova(nome, cfg));
     }
     pintar();
     return;
@@ -185,11 +195,16 @@ function tratar(m) {
   const c = contas.get(m.conta);
   if (!c) return;
   if (m.tipo === 'saiu') {
-    contas.set(m.conta, contaNova(c.nome));
+    const nova = contaNova(c.nome, c.cfg);
+    nova.auto.historico = c.auto.historico;
+    nova.auto.avisado = c.auto.avisado;
+    contas.set(m.conta, nova);
     pintar();
   } else if (m.tipo === 'jogo') {
     const primeira = !c.eu;
-    receber(c, JSON.parse(m.dados), jogo);
+    const dados = JSON.parse(m.dados);
+    receber(c, dados, jogo);
+    auto.receber(m.conta, c, dados);
     if (primeira) pintar();
     else agendarPintura();
   }
@@ -197,10 +212,10 @@ function tratar(m) {
 
 const espera = []; // mensagens que chegaram antes do catálogo
 window.chrome.webview.addEventListener('message', ({ data }) => {
-  if (jogo) tratar(data);
+  if (jogo || data.tipo === 'tela') tratar(data);
   else if (!falha) espera.push(data);
 });
-window.chrome.webview.postMessage('pronto');
+enviar('pronto');
 pintar();
 try {
   jogo = await carregarJogo();

@@ -4,19 +4,19 @@ body { margin: 0; background: #18181c; color: #e8e8ee; font: 14px/1.4 "Segoe UI"
 header { position: sticky; top: 0; z-index: 1; background: #24242b; border-bottom: 1px solid #3a3a45; padding: 10px 14px; }
 .linha { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
 label { display: inline-flex; gap: 6px; align-items: center; color: #b9b9c6; }
-select, input[type=search] { background: #18181c; color: #fff; border: 1px solid #4a4a57; border-radius: 5px; padding: 5px 8px; font: inherit; }
+select, input[type=search], input[type=number], button { background: #18181c; color: #fff; border: 1px solid #4a4a57; border-radius: 5px; padding: 5px 8px; font: inherit; }
 select { max-width: 280px; }
 input[type=search] { min-width: 230px; }
 #resumo { margin-top: 8px; color: #b9b9c6; min-height: 20px; }
 #resumo b { color: #fff; }
 main { padding: 10px 14px 30px; }
-#aviso { font-size: 16px; color: #ffd479; }
-#aviso:empty { display: none; }
+.aviso { font-size: 16px; color: #ffd479; }
+.aviso:empty { display: none; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th { text-align: right; padding: 7px 8px; color: #a5a5b4; font-weight: 600; white-space: nowrap; border-bottom: 1px solid #3a3a45; }
 td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #2a2a32; white-space: nowrap; }
-th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3), th:nth-child(5), td:nth-child(5), th:last-child, td:last-child { text-align: left; }
-td:nth-child(5) { white-space: normal; }
+#tabela th:nth-child(2), #tabela td:nth-child(2), #tabela th:nth-child(3), #tabela td:nth-child(3), #tabela th:nth-child(5), #tabela td:nth-child(5), #tabela th:last-child, #tabela td:last-child { text-align: left; }
+#tabela td:nth-child(5) { white-space: normal; }
 #linhas td.vazio { text-align: center; padding: 24px; color: #a5a5b4; }
 tbody tr:hover { background: #22222a; }
 tr.melhor td { background: #1f3527; }
@@ -28,3 +28,15 @@ tr.travada td { opacity: .55; }
 .risco-medio { color: #ffd479; }
 .risco-alto { color: #ff8a7a; font-weight: 700; }
 .nota { margin-top: 14px; color: #8f8f9e; font-size: 12px; }
+section[hidden] { display: none; }
+input[type=number] { width: 110px; text-align: right; }
+button { cursor: pointer; }
+button:hover { background: #33333d; }
+h2 { font-size: 15px; margin: 22px 0 6px; }
+#auto-tabela { width: auto; margin-top: 12px; }
+#auto-tabela th:nth-child(2), #auto-tabela td:nth-child(2), #auto-tabela th:last-child, #auto-tabela td:last-child { text-align: left; }
+#auto-tabela td:last-child { color: #a5a5b4; }
+#auto-tabela td.grupo { text-align: left; font-weight: 700; padding-top: 14px; }
+#auto-avisos { color: #ffd479; padding-left: 18px; margin: 10px 0 0; }
+#auto-historico { list-style: none; padding: 0; margin: 0; color: #b9b9c6; }
+#auto-historico:empty::before { content: "Nenhuma ainda."; }
